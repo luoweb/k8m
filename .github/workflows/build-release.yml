@@ -3,9 +3,6 @@ name: build and push binary to release
 on:
   release:
     types: [ created, published ] # 表示在创建新的 Release 时触发
-env:
-  OPENAI_API_MODEL: Qwen/Qwen2.5-7B-Instruct
-  OPENAI_API_URL: https://public.chatgpt.k8m.site/v1
 jobs:
   build-release:
     runs-on: ubuntu-latest
@@ -17,14 +14,14 @@ jobs:
       - name: 使用 Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 18
+          node-version: 22
           cache: "pnpm"
           cache-dependency-path: "ui/pnpm-lock.yaml"
 
       - name: 编译前端
         run: |
           cd ui
-          pnpm install
+          pnpm install --ignore-scripts
           pnpm build
 
       - name: 上传到共享
@@ -49,7 +46,7 @@ jobs:
 
       - name: 编译后端
         run: |
-          make build-all GIT_COMMIT=${{ github.sha }} GIT_TAG=${{ github.ref_name }} GIT_REPOSITORY=${{ github.repository }} BUILD_DATE=${{ env.BUILD_TIME }} VERSION=${{ github.ref_name }} MODEL=${{ env.OPENAI_API_MODEL }} API_KEY=${{ secrets.OPENAI_API_KEY }} API_URL=${{ env.OPENAI_API_URL }}
+          make build-all GIT_COMMIT=${{ github.sha }} GIT_TAG=${{ github.ref_name }} GIT_REPOSITORY=${{ github.repository }} BUILD_DATE=${{ env.BUILD_TIME }} VERSION=${{ github.ref_name }}
 
       - name: 上传二进制
         uses: svenstaro/upload-release-action@v2

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/fatih/color"
 	"github.com/go-chi/chi/v5"
@@ -46,7 +47,6 @@ import (
 	_ "github.com/weibaohui/k8m/pkg/models" // 注册模型
 	"github.com/weibaohui/k8m/pkg/plugins"
 	"github.com/weibaohui/k8m/pkg/plugins/modules"
-	aiService "github.com/weibaohui/k8m/pkg/plugins/modules/ai/service"
 	_ "github.com/weibaohui/k8m/pkg/plugins/modules/registrar" // 注册插件集中器
 	"github.com/weibaohui/k8m/pkg/response"
 	"github.com/weibaohui/k8m/pkg/service"
@@ -54,15 +54,13 @@ import (
 	"k8s.io/klog/v2"
 )
 
-//go:embed ui/dist/*
+// all: 前缀包含 _ 和 . 开头的文件（vite 8/rolldown 的共享 chunk 以 _ 开头，默认 embed 会排除）
+//go:embed all:ui/dist
 var embeddedFiles embed.FS
 var Version string
 var GitCommit string
 var GitTag string
 var GitRepo string
-var InnerModel = "Qwen/Qwen2.5-7B-Instruct"
-var InnerApiKey string
-var InnerApiUrl string
 var BuildDate string
 
 // Init 完成服务的初始化，包括加载配置、设置版本信息、初始化 AI 服务、注册集群及其回调，并启动资源监控。
@@ -85,8 +83,19 @@ func Init() {
 	klog.V(2).Infof("版本: %s\n", Version)
 	klog.V(2).Infof("Git Commit: %s\n", GitCommit)
 
-	// 初始化 AI 内置模型参数（通过统一接口）
-	aiService.AIService().SetVars(InnerApiKey, InnerApiUrl, InnerModel)
+	// 启动会话过期清理定时任务（每天一次，清理已过期超过24小时的会话记录）
+	go func() {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			if count, err := service.TokenService().CleanupExpired(); err != nil {
+				klog.Errorf("清理过期会话失败: %v", err)
+			} else if count > 0 {
+				klog.V(4).Infof("已清理%d条过期会话记录", count)
+			}
+		}
+	}()
+
 	go func() {
 		// 初始化kom
 		// 先注册回调，后面集群连接后，需要执行回调

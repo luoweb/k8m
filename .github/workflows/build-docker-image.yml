@@ -27,8 +27,6 @@ env:
   ALIHUB_USERNAME: wbluo@live.cn
   ALIHUB_IMAGE_REPONAME: minik8m
   IMAGE_REPONAME: k8m
-  OPENAI_API_MODEL: Qwen/Qwen2.5-7B-Instruct
-  OPENAI_API_URL: https://public.chatgpt.k8m.site/v1
 
 jobs:
   build-docker-image:
@@ -41,13 +39,13 @@ jobs:
       - name: 使用 Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 18
+          node-version: 22
           cache: "pnpm"
           cache-dependency-path: "ui/pnpm-lock.yaml"
       - name: 编译前端
         run: |
           cd ui
-          pnpm install
+          pnpm install --ignore-scripts
           pnpm build
 
       - name: 设置go环境
@@ -66,7 +64,7 @@ jobs:
 
       - name: 编译后端
         run: |
-          make build-linux GIT_COMMIT=${{ github.sha }} GIT_TAG=${{ github.ref_name }} GIT_REPOSITORY=${{ github.repository }} BUILD_DATE=${{ env.BUILD_TIME }} VERSION=${{ github.ref_name }} MODEL=${{ env.OPENAI_API_MODEL }} API_KEY=${{ secrets.OPENAI_API_KEY }} API_URL=${{ env.OPENAI_API_URL }}
+          make build-linux GIT_COMMIT=${{ github.sha }} GIT_TAG=${{ github.ref_name }} GIT_REPOSITORY=${{ github.repository }} BUILD_DATE=${{ env.BUILD_TIME }} VERSION=${{ github.ref_name }}
 
       - name: Inject slug/short variables
         uses: rlespinasse/github-slug-action@v4
@@ -116,6 +114,14 @@ jobs:
           cache-from: type=registry,ref=${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_REPONAME }}:buildcache
           cache-to: type=registry,ref=${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_REPONAME }}:buildcache,mode=max
           platforms: linux/amd64,linux/arm64
+          # Disable SLSA provenance attestation: the OCI 1.1 empty
+          # descriptor it emits is rejected by registry.cn-hangzhou
+          # (Aliyun personal registry). DockerHub and ghcr.io accept
+          # it, but a single registry failure aborts the whole
+          # multi-destination push. Setting `provenance: false` keeps
+          # all three registries in sync at the cost of supply-chain
+          # attestation.
+          provenance: false
           # 给清单打上多个标签
           tags: |
             ${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_REPONAME }}:latest
